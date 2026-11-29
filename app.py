@@ -21,7 +21,7 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# 2. Database Init (Crucial for the essay flex)
+# 2. Database Init
 SUPABASE_URL = st.secrets.get("SUPABASE_URL", "")
 SUPABASE_KEY = st.secrets.get("SUPABASE_KEY", "")
 
@@ -36,8 +36,35 @@ def get_supabase_client():
 
 supabase: Client = get_supabase_client()
 
-# 3. Sidebar Authentication
+# 2.5. 0-Delay Live Counter (Synced with Supabase + Instant RAM Fallback)
+@st.cache_resource
+def get_viewer_counter():
+    initial_views = 0
+    if supabase:
+        try:
+            res = supabase.table("app_stats").select("views").eq("id", 1).execute()
+            if res.data:
+                initial_views = res.data[0]["views"]
+        except Exception:
+            pass
+    return {"views": initial_views}
+
+counter = get_viewer_counter()
+
+if "counted" not in st.session_state:
+    counter["views"] += 1
+    st.session_state.counted = True
+    if supabase:
+        try:
+            supabase.table("app_stats").upsert({"id": 1, "views": counter["views"]}).execute()
+        except Exception:
+            pass
+
+# 3. Sidebar Authentication & Live Stats
 st.sidebar.markdown("### 🔐 Producer Portal")
+st.sidebar.metric("👀 Total Studio Sessions", f"{counter['views']:,}")
+st.sidebar.write("---")
+
 if "logged_in_user" not in st.session_state:
     st.session_state["logged_in_user"] = None
 
